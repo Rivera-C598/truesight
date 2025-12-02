@@ -1,0 +1,92 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< org.example:TrueSight >------------------------
+[INFO] Building TrueSight 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ TrueSight ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ TrueSight ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 16 source files with javac [debug target 21] to target\classes
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[155,13] cannot find symbol
+  symbol:   class LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[25,13] cannot find symbol
+  symbol: variable imageFile
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[27,13] cannot find symbol
+  symbol: variable ocrService
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[28,13] cannot find symbol
+  symbol: variable dtrParser
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[79,54] cannot find symbol
+  symbol: variable imageFile
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[79,31] cannot find symbol
+  symbol: variable ocrService
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[80,24] cannot find symbol
+  symbol: variable dtrParser
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[139,17] cannot find symbol
+  symbol:   class LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[140,17] cannot find symbol
+  symbol:   class LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[141,17] cannot find symbol
+  symbol:   class LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[142,17] cannot find symbol
+  symbol:   class LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[157,22] cannot find symbol
+  symbol:   variable LocalTime
+  location: class com.truesight.gui.DTRReviewDialog
+[INFO] 12 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  3.536 s
+[INFO] Finished at: 2025-12-02T14:28:03+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project TrueSight: Compilation failure: Compilation failure: 
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[155,13] cannot find symbol
+[ERROR]   symbol:   class LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[25,13] cannot find symbol
+[ERROR]   symbol: variable imageFile
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[27,13] cannot find symbol
+[ERROR]   symbol: variable ocrService
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[28,13] cannot find symbol
+[ERROR]   symbol: variable dtrParser
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[79,54] cannot find symbol
+[ERROR]   symbol: variable imageFile
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[79,31] cannot find symbol
+[ERROR]   symbol: variable ocrService
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[80,24] cannot find symbol
+[ERROR]   symbol: variable dtrParser
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[139,17] cannot find symbol
+[ERROR]   symbol:   class LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[140,17] cannot find symbol
+[ERROR]   symbol:   class LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[141,17] cannot find symbol
+[ERROR]   symbol:   class LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[142,17] cannot find symbol
+[ERROR]   symbol:   class LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] /C:/Users/user/JavaProjects/TrueSight/src/main/java/com/truesight/gui/DTRReviewDialog.java:[157,22] cannot find symbol
+[ERROR]   symbol:   variable LocalTime
+[ERROR]   location: class com.truesight.gui.DTRReviewDialog
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
