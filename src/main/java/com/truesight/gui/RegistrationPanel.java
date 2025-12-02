@@ -170,7 +170,7 @@ public class RegistrationPanel extends JPanel {
             firstNameField.setText("");
             lastNameField.setText("");
         } else {
-            messageLabel.setText("❌ Registration failed. ID might exist.");
+            messageLabel.setText("Registration failed. ID might exist.");
             messageLabel.setForeground(Theme.ACCENT);
         }
     }

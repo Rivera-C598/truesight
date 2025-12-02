@@ -25,6 +25,17 @@ public class Schedule {
         this.isActive = true;
     }
     
+    // Constructor used by ScheduleService when loading from database
+    public Schedule(int userId, DayOfWeek dayOfWeek, LocalTime amStart, LocalTime amEnd, LocalTime pmStart, LocalTime pmEnd) {
+        this.userId = userId;
+        this.dayOfWeek = dayOfWeek;
+        this.amStart = amStart;
+        this.amEnd = amEnd;
+        this.pmStart = pmStart;
+        this.pmEnd = pmEnd;
+        this.isActive = true;
+    }
+    
     // Getters and Setters
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }

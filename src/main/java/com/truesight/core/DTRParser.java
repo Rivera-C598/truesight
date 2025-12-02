@@ -8,15 +8,39 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class DTRParser {
+    
+    private ScheduleService scheduleService;
+    private int userId;
+
+    public DTRParser() {
+        // Default constructor for backward compatibility
+    }
+    
+    public DTRParser(ScheduleService scheduleService, int userId) {
+        this.scheduleService = scheduleService;
+        this.userId = userId;
+    }
 
     public List<AttendanceRecord> parseDTR(String ocrText) {
-        // Use the new TableExtractor for better accuracy
+        return parseDTR(ocrText, LocalDate.now().getYear(), LocalDate.now().getMonthValue());
+    }
+    
+    public List<AttendanceRecord> parseDTR(String ocrText, int year, int month) {
+        // Use SmartDTRExtractor if we have schedule information
+        if (scheduleService != null && userId > 0) {
+            System.out.println("🧠 Using Smart DTR Extractor with schedule context");
+            SmartDTRExtractor extractor = new SmartDTRExtractor(scheduleService, userId, year, month);
+            return extractor.extract(ocrText);
+        }
+        
+        // Fallback to TableExtractor without schedule context
+        System.out.println("📋 Using Table Extractor (no schedule context)");
         List<AttendanceRecord> records = TableExtractor.extractFromDTR(ocrText);
         
         // Fallback to legacy parsing if extraction fails
         if (records.isEmpty()) {
             System.out.println("TableExtractor found no records, trying legacy parser...");
-            records = legacyParse(ocrText);
+            records = legacyParse(ocrText, year, month);
         }
         
         return records;
@@ -25,7 +49,7 @@ public class DTRParser {
     /**
      * Legacy parsing method (kept as fallback)
      */
-    private List<AttendanceRecord> legacyParse(String ocrText) {
+    private List<AttendanceRecord> legacyParse(String ocrText, int year, int month) {
         List<AttendanceRecord> records = new ArrayList<>();
         
         // Basic parsing logic based on the provided image format
@@ -35,9 +59,6 @@ public class DTRParser {
         
         String[] lines = ocrText.split("\n");
         Pattern pattern = Pattern.compile("(\\d+)\\s+\\w+\\s+(\\d{1,2}:\\d{2}:\\d{2})?\\s*(\\d{1,2}:\\d{2}:\\d{2})?\\s*(\\d{1,2}:\\d{2}:\\d{2})?\\s*(\\d{1,2}:\\d{2}:\\d{2})?");
-
-        int currentYear = LocalDate.now().getYear();
-        int currentMonth = LocalDate.now().getMonthValue(); // Assumption: DTR is for current month
 
         for (String line : lines) {
             Matcher matcher = pattern.matcher(line.trim());
@@ -49,7 +70,7 @@ public class DTRParser {
                     LocalTime pmIn = parseTime(matcher.group(4));
                     LocalTime pmOut = parseTime(matcher.group(5));
 
-                    LocalDate date = LocalDate.of(currentYear, currentMonth, day);
+                    LocalDate date = LocalDate.of(year, month, day);
                     records.add(new AttendanceRecord(date, amIn, amOut, pmIn, pmOut));
                 } catch (Exception e) {
                     // Skip malformed lines

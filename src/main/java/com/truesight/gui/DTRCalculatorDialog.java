@@ -91,7 +91,7 @@ public class DTRCalculatorDialog extends JDialog {
         JPanel headerPanel = new JPanel();
         headerPanel.setBackground(Theme.PRIMARY);
         headerPanel.setBorder(BorderFactory.createEmptyBorder(20, 25, 20, 25));
-        JLabel headerLabel = new JLabel("📅 Calculate DTR for which month?");
+        JLabel headerLabel = new JLabel("Calculate DTR for which month?");
         headerLabel.setFont(Theme.SUBHEADER_FONT);
         headerLabel.setForeground(Color.WHITE);
         headerPanel.add(headerLabel);
@@ -186,11 +186,11 @@ public class DTRCalculatorDialog extends JDialog {
         buttonPanel.setBackground(Theme.SURFACE);
         buttonPanel.setBorder(BorderFactory.createMatteBorder(2, 0, 0, 0, Theme.BORDER));
         
-        JButton newButton = Theme.createSecondaryButton("🔄 New Month");
-        newButton.setPreferredSize(new Dimension(150, 40));
-        newButton.addActionListener(e -> handleNew());
+        JButton newButton = Theme.createSecondaryButton("New Month");
+        newButton.setPreferredSize(new Dimension(140, 40));
+        newButton.addActionListener(e -> dispose());
         
-        JButton saveButton = Theme.createPrimaryButton("💾 Save DTR");
+        JButton saveButton = Theme.createPrimaryButton("Save DTR");
         saveButton.setPreferredSize(new Dimension(150, 40));
         saveButton.addActionListener(e -> handleSave());
         
@@ -471,7 +471,7 @@ public class DTRCalculatorDialog extends JDialog {
         hasUnsavedChanges = false;
         
         JOptionPane.showMessageDialog(this,
-            "✅ DTR saved successfully!\n\n" + records.size() + " day(s) saved.",
+            "DTR saved successfully!\n\n" + records.size() + " day(s) saved.",
             "Saved",
             JOptionPane.INFORMATION_MESSAGE);
     }

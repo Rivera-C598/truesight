@@ -4,6 +4,7 @@ import com.truesight.core.AttendanceRecord;
 import com.truesight.core.DTRParser;
 import com.truesight.core.OCRService;
 import com.truesight.core.AttendanceService;
+import com.truesight.core.ScheduleService;
 import com.truesight.core.SmartDTRExtractor;
 
 import javax.swing.*;
@@ -21,6 +22,7 @@ public class DTRReviewDialog extends JDialog {
     private DefaultTableModel tableModel;
     private int userId;
     private AttendanceService attendanceService;
+    private ScheduleService scheduleService;
     private OCRService ocrService;
     private DTRParser dtrParser;
     private File imageFile;
@@ -38,8 +40,9 @@ public class DTRReviewDialog extends JDialog {
         this.presetYear = year;
         this.presetMonth = month;
         this.ocrService = new OCRService();
-        this.dtrParser = new DTRParser();
         this.attendanceService = new AttendanceService();
+        this.scheduleService = new ScheduleService();
+        this.dtrParser = new DTRParser(scheduleService, userId);
 
         setSize(1100, 700);
         setLocationRelativeTo(owner);
@@ -88,7 +91,7 @@ public class DTRReviewDialog extends JDialog {
         ));
         yearSpinner.setFont(Theme.REGULAR_FONT);
         
-        JButton reprocessButton = Theme.createSecondaryButton("🔄 Re-process with Context");
+        JButton reprocessButton = Theme.createSecondaryButton("Re-process with Context");
         reprocessButton.setPreferredSize(new Dimension(200, 35));
         reprocessButton.addActionListener(e -> processImage());
         
@@ -125,7 +128,7 @@ public class DTRReviewDialog extends JDialog {
         JPanel rawOCRPanel = new JPanel(new BorderLayout());
         rawOCRPanel.setBackground(Theme.BACKGROUND);
         
-        JLabel rawOCRLabel = new JLabel("📄 Raw OCR Text:");
+        JLabel rawOCRLabel = new JLabel("Raw OCR Text:");
         rawOCRLabel.setFont(Theme.TITLE_FONT);
         rawOCRLabel.setForeground(Theme.TEXT_PRIMARY);
         rawOCRLabel.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
@@ -188,7 +191,7 @@ public class DTRReviewDialog extends JDialog {
         progressPanel.setBackground(Theme.BACKGROUND);
         progressPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
         
-        JLabel statusLabel = new JLabel("🔄 Initializing...");
+        JLabel statusLabel = new JLabel("Initializing...");
         statusLabel.setFont(Theme.TITLE_FONT);
         statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         
@@ -225,7 +228,11 @@ public class DTRReviewDialog extends JDialog {
                 Thread.sleep(200);
                 
                 publish("🔍 Running OCR extraction...");
-                rawOCRText = ocrService.extractText(imageFile);
+                
+                // Use progress callback
+                rawOCRText = ocrService.extractText(imageFile, (stage, detail) -> {
+                    publish(stage + (detail != null && !detail.isEmpty() ? ": " + detail : ""));
+                });
                 
                 publish("🧠 Analyzing DTR structure...");
                 Thread.sleep(200);
@@ -268,11 +275,11 @@ public class DTRReviewDialog extends JDialog {
                     
                     if (records.isEmpty()) {
                          JOptionPane.showMessageDialog(DTRReviewDialog.this, 
-                            "⚠️ No attendance data found.\n\nThis might not be a valid DTR image, or the image quality is too poor.\nCheck the raw OCR text on the right.", 
+                            "No attendance data found.\n\nThis might not be a valid DTR image, or the image quality is too poor.\nCheck the raw OCR text on the right.", 
                             "No Data Detected", JOptionPane.WARNING_MESSAGE);
                     } else {
                         JOptionPane.showMessageDialog(DTRReviewDialog.this,
-                            "✅ Successfully extracted " + records.size() + " day(s) of attendance data!",
+                            "Successfully extracted " + records.size() + " day(s) of attendance data!",
                             "Extraction Complete",
                             JOptionPane.INFORMATION_MESSAGE);
                     }
@@ -280,7 +287,7 @@ public class DTRReviewDialog extends JDialog {
                 } catch (IllegalArgumentException e) {
                     rawOCRTextArea.setText(rawOCRText);
                     JOptionPane.showMessageDialog(DTRReviewDialog.this, 
-                        "❌ Invalid DTR Image\n\n" + e.getMessage() + "\n\nPlease upload a clear photo of a DTR form.", 
+                        "Invalid DTR Image\n\n" + e.getMessage() + "\n\nPlease upload a clear photo of a DTR form.", 
                         "Invalid DTR", JOptionPane.ERROR_MESSAGE);
                 } catch (Exception e) {
                     rawOCRTextArea.setText("ERROR: " + e.getMessage());
@@ -363,26 +370,73 @@ public class DTRReviewDialog extends JDialog {
         // Sanitize filename
         dtrName = dtrName.replaceAll("[^a-zA-Z0-9_-]", "_");
         
+        System.out.println("\n🔍 SAVE DEBUG: Extracting records from table...");
+        System.out.println("   Table has " + tableModel.getRowCount() + " rows");
+        
         List<AttendanceRecord> recordsToSave = new java.util.ArrayList<>();
-        DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss");
         
         for (int i = 0; i < tableModel.getRowCount(); i++) {
             try {
-                LocalDate date = LocalDate.parse((String) tableModel.getValueAt(i, 0));
-                LocalTime amIn = parseTime((String) tableModel.getValueAt(i, 1));
-                LocalTime amOut = parseTime((String) tableModel.getValueAt(i, 2));
-                LocalTime pmIn = parseTime((String) tableModel.getValueAt(i, 3));
-                LocalTime pmOut = parseTime((String) tableModel.getValueAt(i, 4));
+                // Get objects directly from table (not as strings!)
+                Object dateObj = tableModel.getValueAt(i, 0);
+                Object amInObj = tableModel.getValueAt(i, 1);
+                Object amOutObj = tableModel.getValueAt(i, 2);
+                Object pmInObj = tableModel.getValueAt(i, 3);
+                Object pmOutObj = tableModel.getValueAt(i, 4);
+                
+                // Convert to proper types
+                LocalDate date;
+                if (dateObj instanceof LocalDate) {
+                    date = (LocalDate) dateObj;
+                } else if (dateObj instanceof String) {
+                    date = LocalDate.parse((String) dateObj);
+                } else {
+                    throw new IllegalArgumentException("Invalid date type: " + dateObj.getClass());
+                }
+                
+                LocalTime amIn = convertToTime(amInObj);
+                LocalTime amOut = convertToTime(amOutObj);
+                LocalTime pmIn = convertToTime(pmInObj);
+                LocalTime pmOut = convertToTime(pmOutObj);
                 
                 recordsToSave.add(new AttendanceRecord(date, amIn, amOut, pmIn, pmOut));
+                
+                if (i < 3) {
+                    System.out.println("   ✅ Row " + i + ": " + date + " | AM(" + amIn + "-" + amOut + ") | PM(" + pmIn + "-" + pmOut + ")");
+                }
             } catch (Exception e) {
-                // Ignore malformed rows
+                System.err.println("   ❌ Row " + i + " failed to parse: " + e.getMessage());
             }
+        }
+        
+        if (tableModel.getRowCount() > 3) {
+            System.out.println("   ... (" + (tableModel.getRowCount() - 3) + " more rows)");
+        }
+
+        System.out.println("\n📊 Total records to save: " + recordsToSave.size());
+        
+        if (recordsToSave.isEmpty()) {
+            JOptionPane.showMessageDialog(this, 
+                "No valid records to save! Check the table data.", 
+                "Error", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
         }
 
         attendanceService.saveRecords(userId, recordsToSave, dtrName);
         JOptionPane.showMessageDialog(this, "DTR '" + dtrName + "' saved successfully!");
         dispose();
+    }
+    
+    private LocalTime convertToTime(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof LocalTime) return (LocalTime) obj;
+        if (obj instanceof String) {
+            String str = (String) obj;
+            if (str.isEmpty() || str.equals("--:--:--")) return null;
+            return LocalTime.parse(str);
+        }
+        return null;
     }
 
     private LocalTime parseTime(String t) {

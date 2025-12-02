@@ -39,25 +39,33 @@ public class TableExtractor {
             // Skip header lines
             if (line.toLowerCase().contains("arrival") || 
                 line.toLowerCase().contains("departure") ||
-                line.toLowerCase().contains("official")) {
+                line.toLowerCase().contains("official") ||
+                line.toLowerCase().contains("undertime") ||
+                line.toLowerCase().contains("late")) {
                 continue;
             }
             
-            Matcher lineMatcher = LINE_PATTERN.matcher(line);
-            if (!lineMatcher.find()) continue;
+            // Match day number at start of line
+            Matcher dayMatcher = Pattern.compile("^(\\d+)\\s+").matcher(line);
+            if (!dayMatcher.find()) continue;
             
             try {
-                int dayNum = Integer.parseInt(lineMatcher.group(1));
-                String restOfLine = lineMatcher.group(2);
+                int dayNum = Integer.parseInt(dayMatcher.group(1));
                 
-                // Extract all times from the line
-                List<LocalTime> times = extractAllTimes(restOfLine);
+                // Extract ALL times from the entire line (regardless of spacing/formatting)
+                List<LocalTime> times = extractAllTimes(line);
                 
-                // Map times to columns: AM Arrival, AM Departure, PM Arrival, PM Departure
+                // Cloud Vision often gives clean output - 4 times per row
+                // Format: Day DayName AM_In AM_Out PM_In PM_Out
                 LocalTime amArrival = times.size() > 0 ? times.get(0) : null;
                 LocalTime amDeparture = times.size() > 1 ? times.get(1) : null;
                 LocalTime pmArrival = times.size() > 2 ? times.get(2) : null;
                 LocalTime pmDeparture = times.size() > 3 ? times.get(3) : null;
+                
+                // Skip if no times found at all
+                if (amArrival == null && amDeparture == null && pmArrival == null && pmDeparture == null) {
+                    continue;
+                }
                 
                 LocalDate date = LocalDate.of(currentYear, currentMonth, dayNum);
                 
@@ -67,11 +75,12 @@ public class TableExtractor {
                 
                 records.add(record);
                 
-                System.out.printf("Day %d: AM(%s→%s) PM(%s→%s) | Times found: %d%n",
+                System.out.printf("✓ Day %d: AM(%s→%s) PM(%s→%s) | Times found: %d | Line: %s%n",
                     dayNum, 
                     formatTime(amArrival), formatTime(amDeparture),
                     formatTime(pmArrival), formatTime(pmDeparture),
-                    times.size()
+                    times.size(),
+                    line.substring(0, Math.min(60, line.length()))
                 );
                 
             } catch (Exception e) {

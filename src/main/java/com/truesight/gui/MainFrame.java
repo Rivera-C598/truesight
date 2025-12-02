@@ -13,6 +13,7 @@ public class MainFrame extends JFrame {
     public MainFrame() {
         setTitle("TrueSight - Employee DTR System");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setExtendedState(JFrame.MAXIMIZED_BOTH); // Start maximized
         setSize(1024, 768);
         setLocationRelativeTo(null);
         

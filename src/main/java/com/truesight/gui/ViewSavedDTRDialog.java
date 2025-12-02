@@ -2,13 +2,20 @@ package com.truesight.gui;
 
 import com.truesight.core.AttendanceRecord;
 import com.truesight.core.AttendanceService;
+import com.truesight.core.Schedule;
+import com.truesight.core.ScheduleService;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.File;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Dialog to view saved DTR files with extracted data in a table
@@ -18,8 +25,10 @@ public class ViewSavedDTRDialog extends JDialog {
     private JTable table;
     private DefaultTableModel tableModel;
     private AttendanceService attendanceService;
+    private ScheduleService scheduleService;
     private int userId;
     private String dtrFilePath;
+    private Map<DayOfWeek, Schedule> userSchedule;
     
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd (EEE)");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -29,6 +38,8 @@ public class ViewSavedDTRDialog extends JDialog {
         this.userId = userId;
         this.dtrFilePath = dtrFilePath;
         this.attendanceService = new AttendanceService();
+        this.scheduleService = new ScheduleService();
+        this.userSchedule = loadUserSchedule();
         
         setSize(1000, 700);
         setLocationRelativeTo(owner);
@@ -51,7 +62,7 @@ public class ViewSavedDTRDialog extends JDialog {
         File file = new File(dtrFilePath);
         String fileName = file.getName().replace(".txt", "");
         
-        JLabel titleLabel = new JLabel("📄 " + fileName);
+        JLabel titleLabel = new JLabel(fileName);
         titleLabel.setFont(Theme.HEADER_FONT);
         titleLabel.setForeground(Theme.TEXT_PRIMARY);
         
@@ -109,7 +120,7 @@ public class ViewSavedDTRDialog extends JDialog {
         closeButton.setPreferredSize(new Dimension(120, 40));
         closeButton.addActionListener(e -> dispose());
         
-        JButton deleteButton = new JButton("🗑️ Delete DTR");
+        JButton deleteButton = new JButton("Delete DTR");
         deleteButton.setFont(Theme.TITLE_FONT);
         deleteButton.setPreferredSize(new Dimension(150, 40));
         deleteButton.setBackground(new Color(0xFF, 0x3B, 0x30));
@@ -119,7 +130,7 @@ public class ViewSavedDTRDialog extends JDialog {
         deleteButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         deleteButton.addActionListener(e -> deleteDTR());
         
-        JButton openFolderButton = Theme.createPrimaryButton("📁 Open Folder");
+        JButton openFolderButton = Theme.createPrimaryButton("Open Folder");
         openFolderButton.setPreferredSize(new Dimension(150, 40));
         openFolderButton.addActionListener(e -> openDTRFolder());
         
@@ -132,65 +143,126 @@ public class ViewSavedDTRDialog extends JDialog {
     
     private void loadDTRData() {
         try {
-            List<AttendanceRecord> records = attendanceService.loadDTRFromFile(userId, dtrFilePath);
+            // Extract DTR name from file path
+            String dtrName = new File(dtrFilePath).getName().replace(".txt", "");
             
-            if (records.isEmpty()) {
+            // Get DTR metadata (month/year)
+            AttendanceService.DTRMetadata metadata = attendanceService.getDTRMetadata(userId, dtrName);
+            if (metadata == null) {
                 JOptionPane.showMessageDialog(this,
-                    "No data found in this DTR file.",
-                    "Empty DTR",
-                    JOptionPane.INFORMATION_MESSAGE);
+                    "Cannot find metadata for DTR: " + dtrName + "\n\nMake sure you've run the database migration (update_schema.sql).",
+                    "Missing Metadata",
+                    JOptionPane.WARNING_MESSAGE);
                 return;
             }
             
-            // Populate table
+            // Load actual records from database
+            List<AttendanceRecord> records = attendanceService.getRecordsByDTR(userId, dtrName);
+            
+            // Create a map of date -> record for quick lookup
+            Map<LocalDate, AttendanceRecord> recordMap = new HashMap<>();
             for (AttendanceRecord record : records) {
-                String date = record.getDate().format(DATE_FORMATTER);
-                String day = record.getDate().getDayOfWeek().toString().substring(0, 3);
-                String amArrival = formatTime(record.getAmArrival());
-                String amDeparture = formatTime(record.getAmDeparture());
-                String pmArrival = formatTime(record.getPmArrival());
-                String pmDeparture = formatTime(record.getPmDeparture());
-                String totalHours = calculateTotalHours(record);
+                recordMap.put(record.getDate(), record);
+            }
+            
+            // Generate FULL calendar for the month
+            YearMonth yearMonth = YearMonth.of(metadata.year, metadata.month);
+            int daysInMonth = yearMonth.lengthOfMonth();
+            
+            System.out.println("\n📅 Generating full calendar for " + yearMonth + " (" + daysInMonth + " days)");
+            
+            double totalScheduledHours = 0;
+            
+            // Generate row for EACH day of the month
+            for (int day = 1; day <= daysInMonth; day++) {
+                LocalDate date = LocalDate.of(metadata.year, metadata.month, day);
+                DayOfWeek dayOfWeek = date.getDayOfWeek();
+                
+                // Get record for this date (may be null)
+                AttendanceRecord record = recordMap.get(date);
+                
+                // Format display
+                String dateStr = date.format(DATE_FORMATTER);
+                String dayStr = dayOfWeek.toString().substring(0, 3);
+                String amArrival = record != null ? formatTime(record.getAmArrival()) : "---";
+                String amDeparture = record != null ? formatTime(record.getAmDeparture()) : "---";
+                String pmArrival = record != null ? formatTime(record.getPmArrival()) : "---";
+                String pmDeparture = record != null ? formatTime(record.getPmDeparture()) : "---";
+                
+                // Calculate hours based on SCHEDULE (not actual times)
+                String hours = calculateScheduledHours(record, dayOfWeek);
+                if (!hours.equals("---")) {
+                    totalScheduledHours += Double.parseDouble(hours);
+                }
                 
                 tableModel.addRow(new Object[]{
-                    date, day, amArrival, amDeparture, pmArrival, pmDeparture, totalHours
+                    dateStr, dayStr, amArrival, amDeparture, pmArrival, pmDeparture, hours
                 });
             }
             
             // Add summary row
-            tableModel.addRow(new Object[]{"", "", "", "", "", "TOTAL:", calculateGrandTotal(records)});
+            tableModel.addRow(new Object[]{"", "", "", "", "", "TOTAL:", String.format("%.2f hrs", totalScheduledHours)});
+            
+            System.out.println("✅ Calendar generated with " + daysInMonth + " days, total scheduled: " + totalScheduledHours + " hrs");
             
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this,
                 "Error loading DTR: " + e.getMessage(),
                 "Error",
                 JOptionPane.ERROR_MESSAGE);
+            e.printStackTrace();
         }
+    }
+    
+    private Map<DayOfWeek, Schedule> loadUserSchedule() {
+        Map<DayOfWeek, Schedule> scheduleMap = scheduleService.getAllSchedules(userId);
+        System.out.println("📅 Loaded schedule for " + scheduleMap.size() + " active days");
+        return scheduleMap;
     }
     
     private String formatTime(java.time.LocalTime time) {
         return time == null ? "---" : time.format(TIME_FORMATTER);
     }
     
-    private String calculateTotalHours(AttendanceRecord record) {
-        double totalMinutes = 0;
+    /**
+     * Calculate hours based on user's SCHEDULE (not overtime)
+     * Only counts hours if user actually logged time AND it's a scheduled work day
+     */
+    private String calculateScheduledHours(AttendanceRecord record, DayOfWeek dayOfWeek) {
+        // Get schedule for this day
+        Schedule schedule = userSchedule.get(dayOfWeek);
         
-        // Calculate AM hours
-        if (record.getAmArrival() != null && record.getAmDeparture() != null) {
-            long amMinutes = java.time.Duration.between(
-                record.getAmArrival(), 
-                record.getAmDeparture()
-            ).toMinutes();
-            totalMinutes += amMinutes;
+        // If no schedule or no record, no hours
+        if (schedule == null || record == null) {
+            return "---";
         }
         
-        // Calculate PM hours
-        if (record.getPmArrival() != null && record.getPmDeparture() != null) {
-            long pmMinutes = java.time.Duration.between(
-                record.getPmArrival(), 
-                record.getPmDeparture()
+        double totalMinutes = 0;
+        
+        // Calculate AM hours ONLY if scheduled AND user logged time
+        if (schedule.getAmStart() != null && schedule.getAmEnd() != null &&
+            record.getAmArrival() != null && record.getAmDeparture() != null) {
+            
+            long scheduledAmMinutes = java.time.Duration.between(
+                schedule.getAmStart(),
+                schedule.getAmEnd()
             ).toMinutes();
-            totalMinutes += pmMinutes;
+            
+            totalMinutes += scheduledAmMinutes;
+            System.out.println("  " + dayOfWeek + " AM: " + scheduledAmMinutes + " min (" + (scheduledAmMinutes/60.0) + " hrs)");
+        }
+        
+        // Calculate PM hours ONLY if scheduled AND user logged time
+        if (schedule.getPmStart() != null && schedule.getPmEnd() != null &&
+            record.getPmArrival() != null && record.getPmDeparture() != null) {
+            
+            long scheduledPmMinutes = java.time.Duration.between(
+                schedule.getPmStart(),
+                schedule.getPmEnd()
+            ).toMinutes();
+            
+            totalMinutes += scheduledPmMinutes;
+            System.out.println("  " + dayOfWeek + " PM: " + scheduledPmMinutes + " min (" + (scheduledPmMinutes/60.0) + " hrs)");
         }
         
         if (totalMinutes == 0) {
@@ -198,33 +270,11 @@ public class ViewSavedDTRDialog extends JDialog {
         }
         
         double hours = totalMinutes / 60.0;
-        return String.format("%.2f hrs", hours);
+        System.out.println("  " + dayOfWeek + " TOTAL: " + hours + " hrs");
+        return String.format("%.2f", hours);
     }
     
-    private String calculateGrandTotal(List<AttendanceRecord> records) {
-        double totalMinutes = 0;
-        
-        for (AttendanceRecord record : records) {
-            // AM hours
-            if (record.getAmArrival() != null && record.getAmDeparture() != null) {
-                totalMinutes += java.time.Duration.between(
-                    record.getAmArrival(), 
-                    record.getAmDeparture()
-                ).toMinutes();
-            }
-            
-            // PM hours
-            if (record.getPmArrival() != null && record.getPmDeparture() != null) {
-                totalMinutes += java.time.Duration.between(
-                    record.getPmArrival(), 
-                    record.getPmDeparture()
-                ).toMinutes();
-            }
-        }
-        
-        double hours = totalMinutes / 60.0;
-        return String.format("%.2f hrs", hours);
-    }
+
     
     private void openDTRFolder() {
         try {
@@ -261,13 +311,13 @@ public class ViewSavedDTRDialog extends JDialog {
             try {
                 if (file.delete()) {
                     JOptionPane.showMessageDialog(this,
-                        "✅ DTR deleted successfully!",
+                        "DTR deleted successfully!",
                         "Deleted",
                         JOptionPane.INFORMATION_MESSAGE);
                     dispose();
                 } else {
                     JOptionPane.showMessageDialog(this,
-                        "❌ Failed to delete DTR file.",
+                        "Failed to delete DTR file.",
                         "Error",
                         JOptionPane.ERROR_MESSAGE);
                 }

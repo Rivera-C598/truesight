@@ -64,34 +64,39 @@ public class ImagePreprocessor {
     }
     
     /**
-     * Scale image to target DPI. Tesseract works best at 300 DPI.
+     * Scale image to optimal size for OCR. Tesseract works best with high resolution.
+     * Only limit extremely large images to prevent memory issues.
      */
     private static BufferedImage scaleToDPI(BufferedImage img, int targetDPI) {
-        // Assume input is 72 DPI (screen resolution) if unknown
-        int currentDPI = 72;
-        double scaleFactor = (double) targetDPI / currentDPI;
+        int width = img.getWidth();
+        int height = img.getHeight();
+        int maxDim = Math.max(width, height);
         
-        // Only scale up if needed
-        if (scaleFactor <= 1.0) {
-            return img;
+        // Only limit extremely large images to prevent memory issues
+        // Most phone cameras are 3000-5000px which is perfect for OCR
+        int maxSafeDimension = 6000;  // Only scale down if larger than this
+        
+        // Case 1: Image dangerously large - scale down to prevent memory issues
+        if (maxDim > maxSafeDimension) {
+            double scale = (double) maxSafeDimension / maxDim;
+            int newWidth = (int) (width * scale);
+            int newHeight = (int) (height * scale);
+            
+            System.out.println("📐 Scaling down oversized image: " + width + "x" + height + " → " + newWidth + "x" + newHeight);
+            
+            BufferedImage scaled = new BufferedImage(newWidth, newHeight, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g2d = scaled.createGraphics();
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2d.drawImage(img, 0, 0, newWidth, newHeight, null);
+            g2d.dispose();
+            return scaled;
         }
         
-        int newWidth = (int) (img.getWidth() * scaleFactor);
-        int newHeight = (int) (img.getHeight() * scaleFactor);
-        
-        BufferedImage scaled = new BufferedImage(newWidth, newHeight, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g2d = scaled.createGraphics();
-        
-        // High-quality scaling
-        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        
-        g2d.drawImage(img, 0, 0, newWidth, newHeight, null);
-        g2d.dispose();
-        
-        System.out.println("📐 Scaled to " + targetDPI + " DPI: " + newWidth + "x" + newHeight);
-        return scaled;
+        // Case 2: Image size is good - keep original resolution for best OCR
+        System.out.println("📐 Keeping original resolution for best OCR: " + width + "x" + height);
+        return img;
     }
     
     /**

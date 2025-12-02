@@ -72,8 +72,8 @@ public class SmartDTRExtractor {
         
         int lastDetectedDay = 0; // Track sequence
         
-        for (String line : lines) {
-            line = line.trim();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
             if (line.isEmpty()) continue;
             
             // Try to detect day number (including OCR errors)
@@ -86,13 +86,53 @@ public class SmartDTRExtractor {
             System.out.println("\n📅 Processing Day " + dayNum + ": " + line);
             lastDetectedDay = dayNum;
             
-            // Extract ALL times from this line
+            // Extract ALL times from this line AND continuation lines (GREEDY COLLECTION)
             List<LocalTime> times = extractTimes(line);
+            
+            // 🎯 GREEDY MODE: Keep collecting times from next lines until we hit a new day number or run out
+            int linesConsumed = 0; // Track how many lines we consumed
+            int lookAheadLimit = 5; // Check up to 5 lines ahead for scattered times
+            
+            for (int j = 1; j <= lookAheadLimit && i + j < lines.length; j++) {
+                String nextLine = lines[i + j].trim();
+                if (nextLine.isEmpty()) {
+                    linesConsumed++; // Count empty lines too
+                    continue;
+                }
+                
+                // Stop if we hit a new day number
+                if (detectDayNumber(nextLine, lastDetectedDay) != null) {
+                    System.out.println("   🛑 Hit next day number, stopping greedy search");
+                    break;
+                }
+                
+                // Otherwise, extract times from this line
+                List<LocalTime> moreTimes = extractTimes(nextLine);
+                if (!moreTimes.isEmpty()) {
+                    System.out.println("   ⏰ Found " + moreTimes.size() + " more times on line +" + j + ": " + nextLine);
+                    times.addAll(moreTimes);
+                    linesConsumed++; // Mark this line as consumed
+                } else {
+                    // No times on this line, but keep looking (might be scattered)
+                    linesConsumed++;
+                }
+                
+                // Stop if we have 4 times (full day)
+                if (times.size() >= 4) {
+                    System.out.println("   ✅ Collected all 4 times, stopping greedy search");
+                    break;
+                }
+            }
+            
+            // Skip all the lines we consumed
+            i += linesConsumed;
             
             if (times.isEmpty()) {
                 System.out.println("   ⚠️  No valid times found - keeping empty slot");
                 continue;
             }
+            
+            System.out.println("   🎯 TOTAL EXTRACTED: " + times.size() + " times → " + times);
             
             // Get user's schedule for this day
             DayOfWeek dayOfWeek = getExpectedDayOfWeek(dayNum);
@@ -280,7 +320,12 @@ public class SmartDTRExtractor {
     }
     
     /**
-     * Create attendance record using schedule-aware time assignment
+     * Create attendance record using REALITY-BASED time assignment with schedule as HINT only
+     * Rules:
+     * 1. Extract ALL 4 times from raw data (don't stop early)
+     * 2. Use 24-hour clock COMMON SENSE: 12:00+ = PM, <12:00 = AM
+     * 3. Look for PAIRS: if we find start, we MUST find end
+     * 4. Schedule is only a HINT - don't ignore reality!
      */
     private AttendanceRecord createRecord(int dayNum, DayOfWeek dayOfWeek, List<LocalTime> times, Schedule schedule) {
         LocalDate date = LocalDate.of(year, month, dayNum);
@@ -290,41 +335,105 @@ public class SmartDTRExtractor {
         LocalTime pmArrival = null;
         LocalTime pmDeparture = null;
         
-        // Determine if user has AM/PM schedule
-        boolean hasAM = schedule != null && schedule.getAmStart() != null;
-        boolean hasPM = schedule != null && schedule.getPmStart() != null;
+        // Get schedule as HINT (not law!)
+        boolean scheduleHasAM = schedule != null && schedule.getAmStart() != null;
+        boolean scheduleHasPM = schedule != null && schedule.getPmStart() != null;
         
-        System.out.println("   📋 Schedule: AM=" + hasAM + ", PM=" + hasPM);
+        System.out.println("   📋 Schedule HINT: AM=" + scheduleHasAM + ", PM=" + scheduleHasPM);
+        System.out.println("   🎯 Extracted times: " + times.size() + " → " + times);
         
-        if (hasAM && hasPM) {
-            // Both AM and PM - expect 4 times
-            if (times.size() >= 1) amArrival = times.get(0);
-            if (times.size() >= 2) amDeparture = times.get(1);
-            if (times.size() >= 3) pmArrival = times.get(2);
-            if (times.size() >= 4) pmDeparture = times.get(3);
+        // REALITY-BASED ASSIGNMENT using COMMON SENSE
+        
+        if (times.size() >= 4) {
+            // 🎯 IDEAL: Full day with 4 times (AM In, AM Out, PM In, PM Out)
+            amArrival = times.get(0);
+            amDeparture = times.get(1);
+            pmArrival = times.get(2);
+            pmDeparture = times.get(3);
+            System.out.println("   ✅ Full day: AM(" + amArrival + " → " + amDeparture + ") | PM(" + pmArrival + " → " + pmDeparture + ")");
             
-        } else if (hasAM) {
-            // AM only - first 2 times
-            if (times.size() >= 1) amArrival = times.get(0);
-            if (times.size() >= 2) amDeparture = times.get(1);
+        } else if (times.size() == 3) {
+            // 🍱 3 times - check for lunch transition pattern
+            LocalTime t1 = times.get(0);
+            LocalTime t2 = times.get(1);
+            LocalTime t3 = times.get(2);
             
-        } else if (hasPM) {
-            // PM only - first 2 times go to PM slots
-            if (times.size() >= 1) pmArrival = times.get(0);
-            if (times.size() >= 2) pmDeparture = times.get(1);
+            long gap23 = java.time.Duration.between(t2, t3).abs().toMinutes();
             
-        } else {
-            // No schedule - assume AM/PM if 4 times, otherwise AM only
-            if (times.size() >= 4) {
-                amArrival = times.get(0);
-                amDeparture = times.get(1);
-                pmArrival = times.get(2);
-                pmDeparture = times.get(3);
-            } else if (times.size() >= 2) {
-                amArrival = times.get(0);
-                amDeparture = times.get(1);
-            } else if (times.size() == 1) {
-                amArrival = times.get(0);
+            // Lunch pattern: times 2&3 are close (within 5 min) around noon
+            if (gap23 <= 5 && t2.getHour() >= 12 && t2.getHour() <= 13) {
+                amArrival = t1;
+                amDeparture = t2;  // Lunch out
+                pmArrival = t3;    // Lunch in
+                System.out.println("   🍱 Lunch transition: AM(" + t1 + " → " + t2 + ") | PM(" + t3 + " → ?)");
+            } else {
+                // No lunch pattern - use time-of-day logic
+                // If t1 is early morning (<12) and t2 is around lunch, and t3 is afternoon
+                amArrival = t1;
+                amDeparture = t2;
+                pmArrival = t3;
+                System.out.println("   📊 Standard 3-time: AM(" + t1 + " → " + t2 + ") | PM(" + t3 + " → ?)");
+            }
+            
+        } else if (times.size() == 2) {
+            // 🧠 COMMON SENSE: Use 24-hour clock to determine AM vs PM
+            LocalTime t1 = times.get(0);
+            LocalTime t2 = times.get(1);
+            
+            int h1 = t1.getHour();
+            int h2 = t2.getHour();
+            
+            // Logic: If BOTH times are 12:00+ (12-23), it's a PM shift
+            // If FIRST time is <12:00 (0-11), it's an AM shift
+            // Exception: If times span lunch (e.g., 11:00 and 13:00), split them
+            
+            if (h1 >= 12 && h2 >= 12) {
+                // BOTH in PM range → PM shift
+                pmArrival = t1;
+                pmDeparture = t2;
+                System.out.println("   🌆 PM shift (both >= 12:00): PM(" + t1 + " → " + t2 + ")");
+                
+            } else if (h1 < 12 && h2 < 12) {
+                // BOTH in AM range → AM shift
+                amArrival = t1;
+                amDeparture = t2;
+                System.out.println("   🌅 AM shift (both < 12:00): AM(" + t1 + " → " + t2 + ")");
+                
+            } else {
+                // Spans lunch (e.g., 10:00 and 14:00)
+                // First is AM, second could be PM or lunch out
+                if (h2 >= 13) {
+                    // Likely PM start (came back after lunch)
+                    amArrival = t1;
+                    pmArrival = t2;
+                    System.out.println("   🍱 Split shift: AM(" + t1 + " → ?) | PM(" + t2 + " → ?)");
+                } else {
+                    // Probably AM shift ending around noon
+                    amArrival = t1;
+                    amDeparture = t2;
+                    System.out.println("   🌅 AM shift ending at lunch: AM(" + t1 + " → " + t2 + ")");
+                }
+            }
+            
+            // 🔍 OVERRIDE: If schedule says PM only, force to PM
+            if (!scheduleHasAM && scheduleHasPM && amArrival != null && pmArrival == null) {
+                System.out.println("   ⚠️  Schedule override: Moving AM times to PM (schedule is PM-only)");
+                pmArrival = amArrival;
+                pmDeparture = amDeparture;
+                amArrival = null;
+                amDeparture = null;
+            }
+            
+        } else if (times.size() == 1) {
+            // Single time - use schedule hint or time-of-day
+            LocalTime t1 = times.get(0);
+            
+            if (t1.getHour() >= 12) {
+                pmArrival = t1;
+                System.out.println("   🌆 Single PM time: " + t1);
+            } else {
+                amArrival = t1;
+                System.out.println("   🌅 Single AM time: " + t1);
             }
         }
         

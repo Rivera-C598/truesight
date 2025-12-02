@@ -103,7 +103,7 @@ public class SchedulePanel extends JPanel {
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 20));
         actionPanel.setBackground(Theme.BACKGROUND);
         
-        JButton saveButton = Theme.createPrimaryButton("💾 Save Schedule");
+        JButton saveButton = Theme.createPrimaryButton("Save Schedule");
         saveButton.setPreferredSize(new Dimension(160, 42));
         saveButton.addActionListener(e -> saveScheduleFromTable());
         

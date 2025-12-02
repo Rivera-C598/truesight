@@ -4,9 +4,11 @@ import com.truesight.core.User;
 import com.truesight.core.AttendanceRecord;
 import com.truesight.core.AttendanceService;
 import com.truesight.core.TimeCalculator;
+import com.truesight.web.MobileCameraServer;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.File;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -15,6 +17,8 @@ public class DashboardPanel extends JPanel {
     private User currentUser;
     private JLabel welcomeLabel;
     private JPanel contentArea;
+    private MobileCameraServer cameraServer;
+    private JButton serverButton;
 
     public DashboardPanel(MainFrame mainFrame) {
         this.mainFrame = mainFrame;
@@ -130,12 +134,25 @@ public class DashboardPanel extends JPanel {
             dialog.setVisible(true);
         });
         
+        serverButton = new JButton("📱 Start Server");
+        serverButton.setFont(Theme.BUTTON_FONT);
+        serverButton.setBackground(new Color(0x28a745));
+        serverButton.setForeground(Color.WHITE);
+        serverButton.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(0x218838), 1, true),
+            BorderFactory.createEmptyBorder(10, 20, 10, 20)
+        ));
+        serverButton.setFocusPainted(false);
+        serverButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        serverButton.addActionListener(this::handleServerToggle);
+        
         JButton uploadButton = Theme.createPrimaryButton("📤 Upload DTR");
         uploadButton.setPreferredSize(new Dimension(150, 40));
         uploadButton.addActionListener(this::handleUpload);
         
         buttonGroup.add(viewSavedButton);
         buttonGroup.add(calculatorButton);
+        buttonGroup.add(serverButton);
         buttonGroup.add(uploadButton);
         
         headerPanel.add(label, BorderLayout.WEST);
@@ -447,5 +464,93 @@ public class DashboardPanel extends JPanel {
         contentArea.add(new JLabel("View all DTRs for the college."));
         // Add dean specific controls
         addFacultyView(); // Dean can also see their own
+    }
+    
+    private void handleServerToggle(java.awt.event.ActionEvent e) {
+        if (cameraServer == null || !cameraServer.isRunning()) {
+            startMobileCameraServer();
+        } else {
+            stopMobileCameraServer();
+        }
+    }
+    
+    private void startMobileCameraServer() {
+        try {
+            cameraServer = new MobileCameraServer(8080);
+            
+            // Listen for uploads and auto-open DTR review dialog
+            cameraServer.addUploadListener(imageFile -> {
+                SwingUtilities.invokeLater(() -> {
+                    // Auto-open DTR review with uploaded image
+                    // Get current month/year for auto-preset
+                    java.time.LocalDate now = java.time.LocalDate.now();
+                    DTRReviewDialog reviewDialog = new DTRReviewDialog(
+                        mainFrame, 
+                        imageFile, 
+                        currentUser.getId(),
+                        now.getYear(),
+                        now.getMonthValue()
+                    );
+                    reviewDialog.setVisible(true);
+                });
+            });
+            
+            cameraServer.start();
+            
+            // Update button
+            serverButton.setText("📱 Stop Server");
+            serverButton.setBackground(new Color(0xdc3545));
+            serverButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(0xc82333), 1, true),
+                BorderFactory.createEmptyBorder(10, 20, 10, 20)
+            ));
+            
+            // Show access URL
+            String url = cameraServer.getAccessURL();
+            JOptionPane.showMessageDialog(this,
+                "📱 Mobile Camera Server Started!\n\n" +
+                "Open on your phone:\n" + url + "\n\n" +
+                "⚠️ Internet Required for Best OCR Quality\n" +
+                "Google Cloud Vision API provides more accurate text recognition.\n" +
+                "Tesseract will be used as fallback if offline.\n\n" +
+                "Make sure phone and laptop are on same WiFi.",
+                "Server Started",
+                JOptionPane.INFORMATION_MESSAGE);
+                
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                "Failed to start server: " + ex.getMessage(),
+                "Error",
+                JOptionPane.ERROR_MESSAGE);
+            ex.printStackTrace();
+        }
+    }
+    
+    private void stopMobileCameraServer() {
+        try {
+            if (cameraServer != null) {
+                cameraServer.stop();
+                cameraServer = null;
+            }
+            
+            // Update button
+            serverButton.setText("📱 Start Server");
+            serverButton.setBackground(new Color(0x28a745));
+            serverButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(0x218838), 1, true),
+                BorderFactory.createEmptyBorder(10, 20, 10, 20)
+            ));
+            
+            JOptionPane.showMessageDialog(this,
+                "Mobile Camera Server stopped.",
+                "Server Stopped",
+                JOptionPane.INFORMATION_MESSAGE);
+                
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                "Failed to stop server: " + ex.getMessage(),
+                "Error",
+                JOptionPane.ERROR_MESSAGE);
+        }
     }
 }
